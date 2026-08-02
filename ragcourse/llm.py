@@ -21,9 +21,19 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from .config import Settings, get_settings
 
-# Indicative USD per 1M tokens. Update from the Azure pricing page for your
-# region; these exist so the cost labs have something concrete to compute with.
+# Indicative USD per 1M tokens, checked August 2026. Prices move and vary by
+# region and deployment type - check the Azure pricing page for yours. These
+# exist so the cost labs have something concrete to compute with, and Module 5
+# Lab 2 has you substitute your own figures.
+#
+# The gpt-4.x entries are kept for anyone still running those deployments.
+# They are all Deprecated on Azure: existing deployments keep working until
+# their retirement date, but a subscription that has never deployed them can
+# no longer create one.
 PRICING_PER_MTOK = {
+    "gpt-5":                  {"input": 1.25,  "output": 10.00},
+    "gpt-5-mini":             {"input": 0.25,  "output": 2.00},
+    "gpt-5-nano":             {"input": 0.05,  "output": 0.40},
     "gpt-4o-mini":            {"input": 0.15,  "output": 0.60},
     "gpt-4o":                 {"input": 2.50,  "output": 10.00},
     "gpt-4.1-mini":           {"input": 0.40,  "output": 1.60},
@@ -52,10 +62,12 @@ class LLMResponse:
     def estimated_cost_usd(self, model: Optional[str] = None) -> float:
         key = model or self.model
         price = PRICING_PER_MTOK.get(key)
-        if price is None:  # unknown deployment name -> match on family
-            for name, p in PRICING_PER_MTOK.items():
+        if price is None:
+            # Unknown deployment name -> match on family, longest name first so
+            # that a "gpt-5-mini" deployment is not priced as "gpt-5".
+            for name in sorted(PRICING_PER_MTOK, key=len, reverse=True):
                 if name in str(key):
-                    price = p
+                    price = PRICING_PER_MTOK[name]
                     break
         if price is None:
             return 0.0
@@ -63,6 +75,45 @@ class LLMResponse:
             self.prompt_tokens / 1_000_000 * price["input"]
             + self.completion_tokens / 1_000_000 * price["output"]
         )
+
+
+# ----------------------------------------------------------------------
+# Reasoning-model parameter compatibility
+# ----------------------------------------------------------------------
+# The gpt-5 family and the o-series changed two things about chat completions:
+#
+#   * `max_tokens` became `max_completion_tokens`, because output tokens and
+#     internal reasoning tokens are now billed and bounded separately.
+#   * `temperature` and `top_p` accept only their default value. The decoding
+#     path is no longer a single softmax sample, so exposing those knobs would
+#     mean exposing something that does not correspond to what the model does.
+#
+# Deployment names are chosen by whoever created them, so the name is a hint
+# and not an answer. We start from the hint and let the service correct us:
+# a rejected parameter flips the dialect for the rest of the session.
+_REASONING_NAME = re.compile(r"(^|[-_/])(o[134]|gpt-?5)", re.IGNORECASE)
+
+_PARAM_ERROR_HINTS = (
+    "max_tokens",
+    "max_completion_tokens",
+    "temperature",
+    "top_p",
+    "unsupported parameter",
+    "unsupported value",
+)
+
+
+def looks_like_reasoning_model(deployment: str) -> bool:
+    """True when the deployment name suggests a gpt-5 or o-series model."""
+    return bool(_REASONING_NAME.search(deployment or ""))
+
+
+def _rejects(exc: Exception, *names: str) -> bool:
+    """True when an API error blames one of ``names``."""
+    message = str(exc).lower()
+    if not any(hint in message for hint in _PARAM_ERROR_HINTS):
+        return False
+    return any(name in message for name in names)
 
 
 class BaseLLM:
@@ -107,6 +158,36 @@ class AzureOpenAIChat(BaseLLM):
         self.total_completion_tokens = 0
         self.call_count = 0
 
+        # Provisional; corrected by the service on the first rejected call.
+        reasoning = looks_like_reasoning_model(self.deployment)
+        self.uses_completion_tokens = reasoning
+        self.accepts_sampling_params = not reasoning
+
+    def _create(self, params: Dict[str, Any], temperature: float, max_tokens: int):
+        """Call the API, adapting to whichever parameter dialect it accepts."""
+        for _ in range(3):
+            attempt = dict(params)
+            if max_tokens is not None:
+                key = "max_completion_tokens" if self.uses_completion_tokens else "max_tokens"
+                attempt[key] = max_tokens
+            if self.accepts_sampling_params and temperature is not None:
+                attempt["temperature"] = temperature
+
+            try:
+                return self.client.chat.completions.create(**attempt)
+            except Exception as exc:
+                if _rejects(exc, "max_tokens") and not self.uses_completion_tokens:
+                    self.uses_completion_tokens = True
+                    continue
+                if _rejects(exc, "temperature", "top_p") and self.accepts_sampling_params:
+                    # Reasoning models fix these; drop them rather than fail.
+                    self.accepts_sampling_params = False
+                    continue
+                raise
+        raise RuntimeError(
+            f"could not find a parameter dialect accepted by deployment {self.deployment!r}"
+        )
+
     def chat(
         self,
         messages: Sequence[Dict[str, Any]],
@@ -119,17 +200,18 @@ class AzureOpenAIChat(BaseLLM):
         params: Dict[str, Any] = {
             "model": self.deployment,
             "messages": list(messages),
-            "temperature": temperature,
-            "max_tokens": max_tokens,
         }
         if tools:
             params["tools"] = tools
             params["tool_choice"] = kwargs.pop("tool_choice", "auto")
         if response_format:
             params["response_format"] = response_format
+        # An explicit top_p from the caller is a sampling parameter too.
+        if "top_p" in kwargs and not self.accepts_sampling_params:
+            kwargs.pop("top_p")
         params.update(kwargs)
 
-        completion = self.client.chat.completions.create(**params)
+        completion = self._create(params, temperature, max_tokens)
         choice = completion.choices[0]
         usage = completion.usage
 

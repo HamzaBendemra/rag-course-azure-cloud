@@ -55,12 +55,15 @@ will run in Azure mode versus local mode. Start there.
 To connect real Azure resources (optional):
 
 ```bash
-./setup/provision.sh
+./setup/provision.sh                      # API keys
+./setup/provision.sh --keyless            # Entra ID + RBAC, no keys on disk
+./setup/provision.sh --subscription <id>  # pick the subscription explicitly
 ```
 
 Requires the Azure CLI and `az login`. It creates a resource group, an Azure AI
 Search service, an Azure OpenAI account with two model deployments, and writes
-your `.env`.
+your `.env`. It prints which subscription it is using before it creates
+anything.
 
 Already have Azure resources? Copy `.env.example` to `.env` and fill in what
 you have — one service at a time is fine, and anything you leave as a
@@ -94,7 +97,7 @@ with a pass mark of 80% and has worked solutions at the bottom.
 |---|---|---|
 | Retrieval | Azure AI Search (BM25, HNSW, semantic ranker) | in-memory BM25 + exact KNN |
 | Embeddings | `text-embedding-3-*` | TF‑IDF + truncated SVD (LSA) |
-| Generation | Azure OpenAI chat deployment | extractive sentence selector |
+| Generation | Azure OpenAI chat deployment (`gpt-5-mini` by default) | extractive sentence selector |
 | Cost | pay per token + hourly service | zero |
 
 Local mode is not a stub — it's a working implementation of the same
@@ -154,7 +157,7 @@ ragcourse/              shared package — import this from any notebook
 setup/
   00_environment_setup.ipynb
   provision.sh          az CLI provisioning + teardown
-  build_notebooks.py    jupytext build and headless execution check
+  build_notebooks.py    headless execution check for every notebook
 
 tests/                  offline test suite (see Verification)
 
@@ -205,6 +208,21 @@ percentage — if skipping an exercise also removed its points from the total,
 
 Notebooks are shipped **without saved outputs** — you run the cells.
 
+### What CI cannot check
+
+Nothing above touches Azure, so none of the Azure branches — index creation,
+upload, the four query modes, the embedding and chat clients — is covered by a
+test that runs automatically. `setup/azure_smoke_test.py` covers them against
+real resources:
+
+```bash
+python setup/azure_smoke_test.py --yes
+```
+
+It costs a few cents, builds a scratch index named `<your-index>-smoke` so it
+cannot disturb the one the notebooks build, and deletes it afterwards. Worth
+running after provisioning and after any SDK version bump.
+
 ---
 
 ## SDK versions
@@ -245,7 +263,7 @@ If you run all companion notebooks in Azure mode:
 |---|---|
 | Azure AI Search, Basic tier | ~$0.10/hour, billed while the service exists |
 | Embedding the corpus (~350 chunks, once) | under $0.01 |
-| All chat generation across the labs | a few cents with `gpt-4o-mini` |
+| All chat generation across the labs | a few cents with `gpt-5-mini` |
 | Semantic ranker | free tier covers 1,000 queries/month |
 
 The search service is the only meaningful cost and it accrues hourly whether or

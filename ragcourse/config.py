@@ -67,7 +67,12 @@ class Settings:
     openai_endpoint: Optional[str] = None
     openai_api_key: Optional[str] = None
     openai_api_version: str = "2024-10-21"
-    chat_deployment: str = "gpt-4o-mini"
+    # gpt-5-mini is the cheapest generally available chat model a new
+    # subscription can deploy. Every non-reasoning model (gpt-4o-mini,
+    # gpt-4.1-mini, gpt-4o) is Deprecated on Azure: still served for
+    # subscriptions that already deployed one, closed to everyone else.
+    # Reasoning models fix temperature and top_p - see ragcourse/llm.py.
+    chat_deployment: str = "gpt-5-mini"
     embedding_deployment: str = "text-embedding-3-small"
     embedding_dimensions: int = 1536
 
@@ -88,7 +93,7 @@ class Settings:
             openai_endpoint=_clean(os.getenv("AZURE_OPENAI_ENDPOINT")),
             openai_api_key=_clean(os.getenv("AZURE_OPENAI_API_KEY")),
             openai_api_version=_clean(os.getenv("AZURE_OPENAI_API_VERSION")) or "2024-10-21",
-            chat_deployment=_clean(os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT")) or "gpt-4o-mini",
+            chat_deployment=_clean(os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT")) or "gpt-5-mini",
             embedding_deployment=(
                 _clean(os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")) or "text-embedding-3-small"
             ),

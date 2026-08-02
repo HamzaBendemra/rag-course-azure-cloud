@@ -18,7 +18,7 @@ Run `jupyter lab setup/00_environment_setup.ipynb` to validate the environment a
 
 ## Coding Style & Naming Conventions
 
-Use four-space indentation, PEP 8 naming (`snake_case` functions and modules, `PascalCase` classes), type hints on public interfaces, and concise docstrings that explain behavior or tradeoffs. Keep shared algorithms in `ragcourse/`, not copied between notebooks. Preserve notebook naming and module numbering because `setup/build_notebooks.py` maps those paths explicitly. No formatter or linter is configured; match the surrounding style and keep imports grouped standard-library, third-party, then local.
+Use four-space indentation, PEP 8 naming (`snake_case` functions and modules, `PascalCase` classes), type hints on public interfaces, and concise docstrings that explain behavior or tradeoffs. Keep shared algorithms in `ragcourse/`, not copied between notebooks. The `.ipynb` files are the source of truth for course content — edit them directly; there is no generation step. Preserve notebook naming and module numbering because `setup/build_notebooks.py` lists those paths explicitly. No formatter or linter is configured; match the surrounding style and keep imports grouped standard-library, third-party, then local.
 
 ## Testing Guidelines
 
@@ -28,10 +28,12 @@ Note that a green `--execute` run proves only that the notebooks do not raise: `
 
 Add deterministic checks near new shared logic when practical. Tests must not require Azure credentials, create paid resources, or depend on network availability; `tests/conftest.py` forces local mode before `ragcourse` is imported, and the corpus loader is called with `allow_download=False`.
 
+That constraint means no automated test covers the Azure branches. `python setup/azure_smoke_test.py --yes` does, against real resources and real charges — run it by hand after changing `azure_search.py`, `embeddings.py` or `llm.py`, and after any Azure SDK version bump. Keep it out of `pytest`.
+
 ## Commit & Pull Request Guidelines
 
 History currently contains only `Initial commit`, so no established commit convention exists. Use short, imperative subjects such as `Add hybrid retrieval exercise`. Pull requests should summarize the learner-visible change, list notebooks executed, link relevant issues, and include screenshots only for meaningful rendered-output changes. Do not commit notebook outputs, `.env`, credentials, virtual environments, or generated caches.
 
 ## Content Provenance & Security
 
-Write explanations, exercises, and solutions in original language. Use public course syllabi only for topic alignment; do not copy official lesson text, notebooks, assessments, or solutions. Attribute external material in `THIRD_PARTY_NOTICES.md`. Keep secrets in the ignored `.env` file. Azure provisioning is optional; if used, run `./setup/provision.sh --destroy` after testing to stop hourly Search charges.
+Write explanations, exercises, and solutions in original language. Use public course syllabi only for topic alignment; do not copy official lesson text, notebooks, assessments, or solutions. Attribute external material in `THIRD_PARTY_NOTICES.md`. Keep secrets in the ignored `.env` file; `.env.example` documents every variable and must stay in step with `ragcourse/config.py`. Prefer `./setup/provision.sh --keyless`, which grants data-plane roles to the signed-in user instead of writing keys to disk. Azure provisioning is optional; if used, run `./setup/provision.sh --destroy` after testing to stop hourly Search charges.

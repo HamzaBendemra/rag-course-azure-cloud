@@ -10,11 +10,8 @@
 # --- Test suite (tests/) ---
 pytest>=8.0
 
-# --- Notebook execution check: setup/build_notebooks.py --execute ---
-# jupyter pulls these in transitively today, but build_notebooks.py imports
-# them directly, so declare them.
+# --- Notebook execution: setup/build_notebooks.py --execute, and the
+# --- notebook-executing tests. jupyter pulls these in transitively today, but
+# --- both import them directly, so declare them.
 nbclient>=0.9
 nbformat>=5.9
-
-# --- Notebook conversion: setup/build_notebooks.py --convert ---
-jupytext>=1.16
