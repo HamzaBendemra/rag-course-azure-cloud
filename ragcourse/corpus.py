@@ -23,7 +23,15 @@ from typing import Dict, Iterable, List, Optional, Sequence
 
 from .config import DATA_DIR
 
-GITHUB_RAW = "https://raw.githubusercontent.com/MicrosoftDocs/azure-ai-docs/main/articles"
+# The corpus is pinned to a commit, not to a branch. Retrieval scores, chunk
+# counts and every number the labs print depend on the exact bytes of these
+# articles, and the docs repository changes daily. To refresh: bump the SHA,
+# run `python -m ragcourse.corpus --refresh`, and re-run the test suite to see
+# what moved.
+CORPUS_COMMIT = "93ed0d04725c089146b8f79789da690299dbc212"  # 2026-07-31
+GITHUB_RAW = (
+    f"https://raw.githubusercontent.com/MicrosoftDocs/azure-ai-docs/{CORPUS_COMMIT}/articles"
+)
 
 # (relative path in the docs repo, service label)
 #
@@ -107,7 +115,12 @@ _CODE_FENCE = re.compile(r"```.*?```", re.DOTALL)
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _MD_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _MD_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
-_INCLUDE = re.compile(r"\[!INCLUDE[^\]]*\]")
+# Transclusions are written `[!INCLUDE [name](../includes/file.md)]`. Matching
+# only up to the first `]` stops inside the nested link and leaves the trailing
+# `(../includes/file.md)]` behind, which then survives into retrieved passages
+# and into prompts. Consume the whole construct; keep the bare form as a
+# fallback for the handful of articles that omit the link.
+_INCLUDE = re.compile(r"\[!INCLUDE\s*\[[^\]]*\]\([^)]*\)\s*\]|\[!INCLUDE[^\]]*\]")
 _ALERT = re.compile(r">\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]")
 _MULTI_BLANK = re.compile(r"\n{3,}")
 
@@ -234,7 +247,14 @@ def load_documents(
         source = "bundled"
 
     cache.write_text(
-        json.dumps({"source": source, "documents": [d.to_dict() for d in docs]}, indent=1),
+        json.dumps(
+            {
+                "source": source,
+                "commit": CORPUS_COMMIT if source.startswith("download") else "",
+                "documents": [d.to_dict() for d in docs],
+            },
+            indent=1,
+        ),
         encoding="utf-8",
     )
     if verbose:
@@ -441,3 +461,32 @@ def describe_qrels(qrels: Dict[str, Dict[str, int]], queries: Sequence[GoldQuery
     for qid, judgments in qrels.items():
         rows.append(f"{qid:<9} {len(judgments):>10}  {by_id[qid].text[:44]}")
     return "\n".join(rows)
+
+
+def _refresh_cache() -> int:
+    """Re-download the pinned articles and rewrite ``data/corpus.json``.
+
+        python -m ragcourse.corpus --refresh
+
+    Run this after bumping ``CORPUS_COMMIT``, then run the test suite: the
+    corpus is an input to nearly every number the labs print, so a refresh is
+    a content change, not a housekeeping one.
+    """
+    docs = load_documents(force_download=True, verbose=True)
+    chunks = chunk_documents(docs)
+    qrels = build_qrels(chunks)
+    print(f"\n{len(docs)} documents -> {len(chunks)} chunks at commit {CORPUS_COMMIT[:12]}")
+    print(describe_qrels(qrels))
+    empty = [qid for qid, judgments in qrels.items() if not judgments]
+    if empty:
+        print(f"\nWARNING: gold queries with no relevant chunk: {empty}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    import sys
+
+    if "--refresh" in sys.argv:
+        sys.exit(_refresh_cache())
+    print(__doc__)
