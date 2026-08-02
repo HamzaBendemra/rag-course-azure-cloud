@@ -1,0 +1,36 @@
+# Retrieval Augmented Generation course - Azure edition
+# Python 3.10+ recommended (3.9 works; 3.12 is what this was verified on).
+
+# --- Azure SDKs ---
+# 12.0.0 is the current GA. The notebooks deliberately use only the API surface
+# shared with 11.6.0, so either line works.
+azure-search-documents>=11.6.0
+azure-identity>=1.19.0
+azure-core>=1.32.0
+
+# --- Azure OpenAI (via the official OpenAI SDK's AzureOpenAI client) ---
+openai>=1.55.0
+
+# --- Azure AI Foundry: agents (Module 4) and evaluation (Module 5) ---
+azure-ai-projects>=2.0.0
+azure-ai-agents>=1.0.0
+azure-ai-evaluation>=1.0.0
+
+# --- Core numerics / data ---
+numpy>=1.26
+pandas>=2.0
+scikit-learn>=1.4
+matplotlib>=3.8
+
+# --- Retrieval + tokenisation utilities ---
+rank_bm25>=0.2.2
+tiktoken>=0.7.0
+
+# --- Notebook runtime ---
+ipykernel>=6.29
+jupyter>=1.0
+tabulate>=0.9
+
+# --- Misc ---
+python-dotenv>=1.0
+requests>=2.31
