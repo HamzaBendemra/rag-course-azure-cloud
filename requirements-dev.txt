@@ -1,0 +1,20 @@
+# Development and verification dependencies.
+#
+#     pip install -r requirements-dev.txt
+#
+# Needed to run the offline test suite and the notebook build/execute tooling.
+# Learners taking the course do not need any of this.
+
+-r requirements.txt
+
+# --- Test suite (tests/) ---
+pytest>=8.0
+
+# --- Notebook execution check: setup/build_notebooks.py --execute ---
+# jupyter pulls these in transitively today, but build_notebooks.py imports
+# them directly, so declare them.
+nbclient>=0.9
+nbformat>=5.9
+
+# --- Notebook conversion: setup/build_notebooks.py --convert ---
+jupytext>=1.16

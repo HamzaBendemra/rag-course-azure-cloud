@@ -1,0 +1,90 @@
+name: CI
+
+# Everything here runs offline in local mode. No job has, needs, or can use
+# Azure credentials, so CI can never incur a charge.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RAG_COURSE_FORCE_LOCAL: "1"
+  MPLBACKEND: Agg
+
+jobs:
+  test:
+    name: py${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      # The declared floors, resolved fresh. This is the job that tells us a
+      # dependency released something the course does not survive.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Register the Jupyter kernel
+        run: python -m ipykernel install --user --name python3 --display-name "Python 3"
+
+      - name: Run the test suite
+        run: pytest -v
+
+      - name: Execute every notebook
+        run: python setup/build_notebooks.py --execute
+
+      - name: Check that no notebook committed outputs or mutated tracked files
+        run: |
+          git diff --exit-code --stat || {
+            echo "::error::Executing the notebooks modified a tracked file."
+            exit 1
+          }
+
+  locked:
+    name: pinned versions
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-lock.txt
+
+      # The exact set the course was verified against. When the matrix job
+      # above breaks and this one still passes, the cause is upstream.
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-lock.txt
+
+      - name: Register the Jupyter kernel
+        run: python -m ipykernel install --user --name python3 --display-name "Python 3"
+
+      - name: Run the test suite
+        run: pytest -v
+
+      - name: Execute every notebook
+        run: python setup/build_notebooks.py --execute

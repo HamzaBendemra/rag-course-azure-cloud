@@ -1,0 +1,54 @@
+# Known-good pinned versions.
+#
+#     pip install -r requirements-lock.txt
+#
+# `requirements.txt` declares the minimum versions the course supports, which
+# is what you want if you are installing into an existing environment. This
+# file records the exact set that the notebooks and the test suite were last
+# verified against, which is what you want if something has broken and you
+# need a floor to stand on. CI installs this file.
+#
+# These are the direct dependencies only, not a full transitive lock, so it
+# stays portable across platforms and Python versions. Verified on CPython
+# 3.11 and 3.12.
+#
+# To refresh after verifying a new set:
+#     pip list --format=freeze | grep -iE '<the names below>'
+
+# --- Azure SDKs ---
+azure-search-documents==12.0.0
+azure-identity==1.25.3
+azure-core==1.41.0
+
+# --- Azure OpenAI (via the official OpenAI SDK's AzureOpenAI client) ---
+openai==2.52.0
+
+# --- Azure AI Foundry: agents (Module 4) and evaluation (Module 5) ---
+azure-ai-projects==2.4.0
+azure-ai-agents==1.1.0
+azure-ai-evaluation==1.18.3
+
+# --- Core numerics / data ---
+numpy==1.26.1
+pandas==2.1.2
+scikit-learn==1.5.0
+matplotlib==3.9.0
+
+# --- Retrieval + tokenisation utilities ---
+rank_bm25==0.2.2
+tiktoken==0.13.0
+
+# --- Notebook runtime ---
+ipykernel==7.3.0
+jupyter==1.1.1
+tabulate==0.10.0
+
+# --- Misc ---
+python-dotenv==1.2.2
+requests==2.31.0
+
+# --- Development and verification (see requirements-dev.txt) ---
+pytest==9.1.1
+nbclient==0.9.0
+nbformat==5.9.2
+jupytext==1.19.5

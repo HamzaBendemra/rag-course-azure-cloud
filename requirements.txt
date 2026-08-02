@@ -1,5 +1,10 @@
 # Retrieval Augmented Generation course - Azure edition
-# Python 3.10+ recommended (3.9 works; 3.12 is what this was verified on).
+#
+# Python 3.10+ recommended (3.9 works). CI verifies 3.11 and 3.12.
+#
+# These are minimum versions. For the exact set the course was last verified
+# against, install requirements-lock.txt instead. Contributors also want
+# requirements-dev.txt.
 
 # --- Azure SDKs ---
 # 12.0.0 is the current GA. The notebooks deliberately use only the API surface
