@@ -59,31 +59,61 @@ def test_solutions_map_onto_exercises(path: Path):
     build_solved_notebook(notebook)  # raises if anything fails to map
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("path", ASSIGNMENTS, ids=_id)
-def test_worked_solutions_score_full_marks(path: Path, capsys):
-    import nbformat
+def _execute(notebook, path: Path):
     from nbclient import NotebookClient
 
-    notebook = nbformat.read(path, as_version=4)
-    solved = build_solved_notebook(notebook)
-
-    client = NotebookClient(
-        solved,
+    NotebookClient(
+        notebook,
         timeout=600,
         kernel_name="python3",
         resources={"metadata": {"path": str(path.parent)}},
         allow_errors=False,
-    )
-    client.execute()
-
-    printed = "\n".join(
+    ).execute()
+    return "\n".join(
         output.get("text", "")
-        for cell in solved["cells"]
+        for cell in notebook["cells"]
         if cell["cell_type"] == "code"
         for output in cell.get("outputs", [])
         if output.get("output_type") == "stream"
     )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("path", ASSIGNMENTS, ids=_id)
+def test_grader_total_does_not_depend_on_the_answers(path: Path):
+    """The denominator must be fixed, or the pass mark means different things.
+
+    Exercises guard their detailed checks behind `if isinstance(result, ...)`
+    and mirror them in an `else` branch that records the same names at zero.
+    Keeping the two halves in step is manual, and it has drifted before: a
+    missing `else` silently shrank Module 1 from 20.5 points to 18.5, so a
+    learner who skipped that exercise was scored out of a smaller total than
+    one who attempted it.
+    """
+    import nbformat
+
+    notebook = nbformat.read(path, as_version=4)
+    notebook["cells"].append(nbformat.v4.new_code_cell("print(f'UNSOLVED_TOTAL {grader.total:g}')"))
+    printed = _execute(notebook, path)
+
+    match = re.search(r"UNSOLVED_TOTAL ([\d.]+)", printed)
+    assert match, "no total reported"
+    assert float(match.group(1)) == expected_total(path), (
+        f"{path.stem} is scored out of {match.group(1)} when unsolved but "
+        f"{expected_total(path):g} when solved. Every guarded check needs an "
+        "else branch recording the same name and points."
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("path", ASSIGNMENTS, ids=_id)
+def test_worked_solutions_score_full_marks(path: Path):
+    import nbformat
+
+    notebook = nbformat.read(path, as_version=4)
+    solved = build_solved_notebook(notebook)
+    printed = _execute(solved, path)
+
     match = SCORE_LINE.search(printed)
     assert match, "the injected assertion cell produced no score line"
 

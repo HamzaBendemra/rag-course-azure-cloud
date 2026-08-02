@@ -197,10 +197,11 @@ check is left unpassed.
 | Module 4 | 22.5 / 22.5 |
 | Module 5 | 22.5 / 22.5 |
 
-Those totals are local-mode figures, and they are the *solved* totals: several
-exercises only award their detailed checks once the previous answer has the
-right shape, so an unfinished attempt is scored out of a smaller denominator
-than a finished one. The pass mark is 80% either way.
+These are local-mode totals. They are also fixed totals: a second test executes
+each assignment with every answer left untouched and fails unless it is scored
+out of exactly the same denominator. That matters because the pass mark is a
+percentage — if skipping an exercise also removed its points from the total,
+80% would mean something different for every attempt.
 
 Notebooks are shipped **without saved outputs** — you run the cells.
 
